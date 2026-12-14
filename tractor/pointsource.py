@@ -125,7 +125,14 @@ class PointSource(MultiParams, SingleProfileSource):
         return patch
 
     def _getPsf(self, img):
-        return img.getPsf()
+        psf = img.getPsf()
+        # A PSF model that depends on the source (for example on its color
+        # or SED) provides getPsfForSource(src), returning the PSF model to
+        # use for this source.
+        f = getattr(psf, 'getPsfForSource', None)
+        if f is not None:
+            psf = f(self)
+        return psf
 
     def getParamDerivatives(self, img, fastPosDerivs=True, modelMask=None,
                             **kwargs):
