@@ -124,6 +124,36 @@ class PointSource(MultiParams, SingleProfileSource):
                                         clipExtent=clipExtent)
         return patch
 
+    def getModelPatch(self, img, minsb=None, modelMask=None, **kwargs):
+        p = super(PointSource, self).getModelPatch(img, minsb=minsb, modelMask=modelMask, **kwargs)
+        if p is None or p.patch is None:
+            return p
+        # A PSF model can add a term that depends on the source's counts as
+        # well as on its unit-flux image (for example charge moved by the
+        # brighter-fatter effect): chargeTerm(unitpatch, counts) returns an
+        # array of the patch's shape, or None.
+        f = getattr(img.getPsf(), 'chargeTerm', None)
+        if f is None:
+            return p
+        counts = img.getPhotoCal().brightnessToCounts(self.brightness)
+        if not counts > 0:
+            return p
+        t = f(p.patch / counts, counts)
+        if t is not None:
+            p.patch = p.patch + t
+        return p
+
+    def _chargeDeriv(self, img, patch0, counts0, countsi):
+        # (term at countsi - term at counts0), for the brightness derivative
+        f = getattr(img.getPsf(), 'chargeTerm', None)
+        if f is None or patch0.patch is None or not (counts0 > 0 and countsi > 0):
+            return None
+        t0 = f(patch0.patch, counts0)
+        t1 = f(patch0.patch, countsi)
+        if t0 is None or t1 is None:
+            return None
+        return t1 - t0
+
     def _getPsf(self, img):
         psf = img.getPsf()
         # A PSF model that depends on the source (for example on its color
@@ -243,6 +273,9 @@ class PointSource(MultiParams, SingleProfileSource):
                     df = None
                 else:
                     df = patch0 * ((countsi - counts0) / bstep)
+                    dt = self._chargeDeriv(img, patch0, counts0, countsi)
+                    if dt is not None:
+                        df.patch = df.patch + dt / bstep
                     df.setName('d(ptsrc)/d(bright%i)' % i)
                 derivs.append(df)
         return derivs
