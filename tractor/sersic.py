@@ -395,7 +395,7 @@ class SersicGalaxy(HoggGalaxy):
     def _getUnitFluxDeps(self, img, px, py):
         return hash(('unitpatch', self.getName(), px, py,
                      img.getWcs().hashkey(),
-                     img.getPsf().hashkey(),
+                     self._getPsf(img).hashkey(),
                      self.shape.hashkey(),
                      self.sersicindex.hashkey()))
 

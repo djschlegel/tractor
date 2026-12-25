@@ -253,6 +253,24 @@ class ProfileGalaxy(object):
     def _getUnitFluxPatchSize(self, img, **kwargs):
         return 0
 
+    def _getPsf(self, img):
+        # A PSF model that depends on the source (for example on its color or
+        # SED) provides getPsfForSource(src), returning the PSF model to use
+        # for this source (as for PointSource).
+        psf = img.getPsf()
+        f = getattr(psf, 'getPsfForSource', None)
+        if f is None:
+            return psf
+        p = f(self)
+        if p is psf or p is getattr(psf, 'pix', None):
+            return psf
+        # A hybrid PSF stays one: its Gaussian approximation, used for the
+        # large components of a galaxy, is that of the image.
+        from tractor.psf import HybridPSF, HybridPixelizedPSF
+        if isinstance(psf, HybridPSF) and not isinstance(p, HybridPSF):
+            p = HybridPixelizedPSF(p, gauss=psf.gauss)
+        return p
+
     def getUnitFluxModelPatch(self, img, px=None, py=None, minval=0.0,
                               modelMask=None, **kwargs):
         if px is None or py is None:
@@ -289,7 +307,7 @@ class ProfileGalaxy(object):
             x0, x1 = outx.start, outx.stop
             y0, y1 = outy.start, outy.stop
 
-        psf = img.getPsf()
+        psf = self._getPsf(img)
 
         # We have two methods of rendering profile galaxies: If the
         # PSF can be represented as a mixture of Gaussians, then we do
@@ -672,7 +690,7 @@ class HoggGalaxy(ProfileGalaxy, Galaxy):
         # return ('unitpatch', self.getName(), px, py,
         return hash(('unitpatch', self.getName(), px, py,
                      img.getWcs().hashkey(),
-                     img.getPsf().hashkey(), self.shape.hashkey())
+                     self._getPsf(img).hashkey(), self.shape.hashkey())
                     )
 
     def _getUnitFluxPatchSize(self, img, px=0., py=0., minval=0.):
@@ -934,7 +952,7 @@ class FixedCompositeGalaxy(MultiParams, ProfileGalaxy, SingleProfileSource):
     def _getUnitFluxDeps(self, img, px, py):
         return hash(('unitpatch', self.getName(),
                      px, py, img.getWcs().hashkey(),
-                     img.getPsf().hashkey(),
+                     self._getPsf(img).hashkey(),
                      self.shapeDev.hashkey(),
                      self.shapeExp.hashkey(),
                      self.fracDev.hashkey()))
